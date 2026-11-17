@@ -800,6 +800,19 @@ html.view-island,
   text-align: center;
   transition: opacity 700ms ease;
 }
+/* Row holding the touch joystick and the arrival prompt. Its height is set by
+   the joystick on touch, so the prompt appearing doesn't push anything up. */
+.island-reach {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+  max-width: 100%;
+}
+/* Mouse/keyboard: keep the hint above the prompt (touch: below the joystick row). */
+.island-hint {
+  order: -1;
+}
 .island-hint.is-faded {
   opacity: 0;
 }
@@ -1569,12 +1582,11 @@ html.view-island,
 
 /*
  * On-screen joystick (touch devices only): a translucent pad at the bottom
- * left, above the hint and station chips. Dim at rest, solid while held.
+ * left, above the hint and station chips, with the prompt beside it. Dim at rest, solid while held.
  */
 .island-joystick {
   display: none;
   position: relative;
-  align-self: flex-start;
   place-items: center;
   width: 7rem;
   height: 7rem;
@@ -1611,6 +1623,27 @@ html.view-island,
 @media (pointer: coarse) {
   .island-joystick {
     display: grid;
+    flex: none;
+  }
+  .island-reach {
+    align-self: stretch;
+    justify-content: flex-start;
+  }
+  /* Centred in the space beside the joystick, shrinking on narrow phones. */
+  .island-reach .island-prompt {
+    min-width: 0;
+    margin-inline: auto;
+  }
+  .island-reach .island-prompt-text {
+    min-width: 0;
+  }
+  .island-reach .island-prompt strong {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .island-hint {
+    order: 0;
   }
 }
 #island:has(.island-dialog[open]) .island-joystick {
