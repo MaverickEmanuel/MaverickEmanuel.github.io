@@ -3,7 +3,7 @@
  * ground height function, path and scenery placement, and the circle
  * colliders. No three.js here, so it stays cheap to reason about and test.
  */
-import { landmarks, standPoint } from "./landmarks"
+import { landmarks, standPoint, toWorld } from "./landmarks"
 
 /** Radius of the grass top. The sand beach runs out to SAND_RADIUS. */
 export const GRASS_RADIUS = 24.5
@@ -50,6 +50,8 @@ export interface Circle {
   x: number
   z: number
   r: number
+  /** World height of its top, if the player can jump onto it (rocks). Otherwise it blocks at any height. */
+  top?: number
 }
 
 function smoothstep(a: number, b: number, v: number): number {
@@ -215,24 +217,50 @@ export function surfaceAt(x: number, z: number): Surface {
   return "grass"
 }
 
-/** Everything the player cannot walk through. */
+/** Everything the player cannot walk through (rocks only while below their top). */
 export const colliders: Circle[] = [
-  ...landmarks.map((lm) => ({ x: lm.position[0], z: lm.position[1], r: lm.collider })),
+  ...landmarks.flatMap((lm) =>
+    lm.blockers
+      ? lm.blockers.map(([x, z, r]) => {
+          const [wx, wz] = toWorld(lm, x, z)
+          return { x: wx, z: wz, r }
+        })
+      : [{ x: lm.position[0], z: lm.position[1], r: lm.collider }]
+  ),
   ...trees.map((t) => ({ x: t.x, z: t.z, r: 0.55 * t.scale })),
   ...rocks.map((r) => ({
     x: r.x,
     z: r.z,
     r: 0.6 * r.scale,
+    // Matches buildRocks in scene.ts: a 0.8 dodecahedron squashed to 0.7 of
+    // its height, sitting 0.1 up (its top face is ~0.5 x scale above that).
+    top: (Math.hypot(r.x, r.z) > GRASS_RADIUS ? 0.25 : groundHeight(r.x, r.z)) + 0.1 + 0.5 * r.scale,
   })),
 ]
 
 /**
+ * World height of the highest jump-on collider (a rock top) under (x, z)
+ * that is at or below `feet`, or -Infinity if there's none.
+ */
+export function supportAt(x: number, z: number, feet: number): number {
+  let best = -Infinity
+  for (const c of colliders) {
+    if (c.top === undefined || c.top > feet + 0.05) continue
+    if (Math.hypot(x - c.x, z - c.z) < c.r + PLAYER_RADIUS * 0.6) best = Math.max(best, c.top)
+  }
+  return best
+}
+
+/**
  * Moves a point out of every collider and back inside the walkable radius.
+ * `feet` is the player's feet height (world y); rocks below it don't block.
  * Mutates and returns `p`.
  */
-export function resolvePosition(p: { x: number; z: number }): { x: number; z: number } {
+export function resolvePosition(p: { x: number; z: number }, feet = -Infinity): { x: number; z: number } {
   for (let pass = 0; pass < 2; pass++) {
     for (const c of colliders) {
+      // Clear of a rock's top (jumping over it or standing on it).
+      if (c.top !== undefined && feet >= c.top - 0.02) continue
       const dx = p.x - c.x
       const dz = p.z - c.z
       const min = c.r + PLAYER_RADIUS

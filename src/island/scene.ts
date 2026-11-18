@@ -197,6 +197,7 @@ export function createScene(canvas: HTMLCanvasElement, opts: { lowPower: boolean
   const arrivals = new Map<string, { fn: (t: number) => void; t: number }>()
   const spinners: THREE.Object3D[] = []
   const flames: THREE.Object3D[] = []
+  const tickers: ((dt: number, time: number) => void)[] = []
   let fireLight: THREE.PointLight | null = null
   for (const lm of landmarks) {
     const model = buildModel(lm.model, kit)
@@ -216,6 +217,7 @@ export function createScene(canvas: HTMLCanvasElement, opts: { lowPower: boolean
       const [px, pz] = standPoint(lm, 0.4)
       pools.push([px, pz, 2, "#ffc27a"])
     }
+    if (model.userData.tick) tickers.push(model.userData.tick)
     if (model.userData.arrive) arrivals.set(lm.id, { fn: model.userData.arrive, t: 0 })
     bakeStatic(model)
     scene.add(model)
@@ -312,6 +314,7 @@ export function createScene(canvas: HTMLCanvasElement, opts: { lowPower: boolean
       if (o.userData.spin) o.rotation.y += o.userData.spin * dt
       if (o.userData.spinX) o.rotation.x += o.userData.spinX * dt
     }
+    for (const tick of tickers) tick(dt, time)
     const flicker = 1 + Math.sin(time * 13) * 0.06 + Math.sin(time * 7.3 + 1) * 0.05
     for (const f of flames) {
       const b = f.userData.boost ?? 0

@@ -11,7 +11,7 @@ import { landmarks, standPoint, type Landmark } from "./landmarks"
 import type { Theme } from "./palette"
 import { createScene } from "./scene"
 import { Hud } from "./ui"
-import { BASE_Y, groundHeight, resolvePosition, surfaceAt } from "./world"
+import { BASE_Y, groundHeight, resolvePosition, supportAt, surfaceAt } from "./world"
 
 export interface IslandSession {
   dispose(): void
@@ -50,6 +50,8 @@ export function startIsland(root: HTMLElement, opts: StartOptions): IslandSessio
   /** Height above the ground and vertical speed of a jump (0 when grounded). */
   let air = 0
   let airSpeed = 0
+  /** Height above the ground of what the player stands on: 0, or a rock's top. */
+  let floor = 0
   let wasAirborne = false
 
   // Tap marker: a flat ring where a click/tap sent the player.
@@ -87,7 +89,7 @@ export function startIsland(root: HTMLElement, opts: StartOptions): IslandSessio
     isBlocked: () => hud.dialogOpen,
     onInteract: () => hud.openNearby(),
     onJump: () => {
-      if (air === 0 && airSpeed === 0) {
+      if (airSpeed === 0 && air - floor < 0.01) {
         airSpeed = JUMP_SPEED
         audio.unlock()
       }
@@ -232,7 +234,7 @@ export function startIsland(root: HTMLElement, opts: StartOptions): IslandSessio
 
     const before = { x: pos.x, z: pos.z }
     if (move.lengthSq() > 0) {
-      const p = resolvePosition({ x: pos.x + move.x * WALK_SPEED * dt, z: pos.z + move.y * WALK_SPEED * dt })
+      const p = resolvePosition({ x: pos.x + move.x * WALK_SPEED * dt, z: pos.z + move.y * WALK_SPEED * dt }, pos.y + air)
       pos.x = p.x
       pos.z = p.z
       const want = Math.atan2(move.x, move.y)
@@ -254,25 +256,29 @@ export function startIsland(root: HTMLElement, opts: StartOptions): IslandSessio
     pos.y += (groundHeight(pos.x, pos.z) - pos.y) * Math.min(1, dt * 20)
     // Jump: a simple ballistic arc on top of the ground height. The camera
     // follows pos (the ground), so it does not bob with the jump.
-    if (airSpeed !== 0 || air > 0) {
+    // Rocks can be jumped onto: `floor` is the top of the one underfoot.
+    floor = Math.max(0, supportAt(pos.x, pos.z, pos.y + air) - pos.y)
+    if (airSpeed === 0 && Math.abs(air - floor) < 0.05) air = floor
+    if (airSpeed !== 0 || air > floor) {
       airSpeed -= GRAVITY * dt
       air += airSpeed * dt
-      if (air <= 0) {
-        air = 0
+      if (air <= floor) {
+        air = floor
         airSpeed = 0
       }
     }
+    const airborne = air > floor
     player.group.position.copy(pos)
     player.group.position.y += air
     player.group.rotation.y = heading
     const stepsBefore = player.steps
-    player.update(dt, air > 0 ? 0 : speed, time, air > 0)
+    player.update(dt, airborne ? 0 : speed, time, airborne)
     if (player.steps !== stepsBefore) audio.step(surfaceAt(pos.x, pos.z), Math.min(1, speed / WALK_SPEED))
-    if (wasAirborne && air === 0) {
+    if (wasAirborne && !airborne) {
       audio.land()
       audio.step(surfaceAt(pos.x, pos.z), 0.6)
     }
-    wasAirborne = air > 0
+    wasAirborne = airborne
 
     if (marker.visible) {
       const m = marker.material as THREE.MeshBasicMaterial

@@ -5,6 +5,8 @@
  * Animated parts are tagged in userData and picked up by scene.ts:
  *   userData.spin   radians per second around the part's own y axis
  *   userData.flame  flicker (scale and the campfire light)
+ * A landmark group can carry userData.tick(dt, time), called every frame,
+ * for animation that runs on its own (parts it moves need userData.dynamic).
  * A landmark group can also carry userData.arrive(t), called every frame with
  * t easing from 0 to 1 while the player stands at it (doors open, lights come
  * on). Its windows use kit.glowFor(id), so they can light up on their own.
@@ -174,54 +176,221 @@ function door(kit: Kit, mat: THREE.Material, width: number, height: number, pos:
   return pivot
 }
 
-/** Small wooden crate. */
-function crate(kit: Kit, size: number, pos: Vec3, rot = 0) {
-  return box(kit, kit.mat(colours.wood), [size, size, size], [pos[0], pos[1] + size / 2, pos[2]], [0, rot, 0])
+/** Marks a part as animated so bakeStatic leaves it alone. */
+function dyn<T extends THREE.Object3D>(o: T): T {
+  o.userData.dynamic = true
+  return o
 }
 
-function studio(kit: Kit): THREE.Group {
+/**
+ * Code lines on a screen that grow from the left as they're "typed", plus a
+ * blinking cursor. Call show(typed, time) each frame; `typed` is in length
+ * units (see total and ends).
+ */
+function codeLines(
+  kit: Kit,
+  parent: THREE.Object3D,
+  o: { left: number; top: number; z: number; step: number; lines: [number, number][]; mats: THREE.Material[] }
+) {
+  const thick = o.step * 0.42
+  const pivots = o.lines.map(([indent, len], n) => {
+    const pivot = dyn(new THREE.Group())
+    pivot.position.set(o.left + indent, o.top - n * o.step, o.z)
+    const bar = box(kit, o.mats[n % o.mats.length], [len, thick, 0.02], [len / 2, 0, 0])
+    bar.castShadow = false
+    pivot.add(bar)
+    pivot.visible = false
+    parent.add(pivot)
+    return pivot
+  })
+  const cursor = dyn(box(kit, o.mats[0], [thick, o.step * 0.7, 0.02], [o.left, o.top, o.z + 0.01]))
+  cursor.castShadow = false
+  parent.add(cursor)
+  const ends: number[] = []
+  let sum = 0
+  for (const [, len] of o.lines) ends.push((sum += len))
+  return {
+    total: sum,
+    /** Cumulative length at the end of each line. */
+    ends,
+    show(typed: number, time: number) {
+      let rest = typed
+      let cx = o.left
+      let cy = o.top
+      pivots.forEach((pv, n) => {
+        const [indent, len] = o.lines[n]
+        const f = Math.min(1, Math.max(0, rest / len))
+        rest -= len
+        pv.visible = f > 0.01
+        pv.scale.x = Math.max(0.01, f)
+        if (f > 0) {
+          cx = o.left + indent + len * f + thick
+          cy = pv.position.y
+        }
+      })
+      cursor.position.set(cx, cy, o.z + 0.01)
+      cursor.visible = Math.sin(time * 9) > 0 || (typed > 0 && typed < sum)
+    },
+  }
+}
+
+/**
+ * Roflow: a modern desk setup. An ultrawide monitor types code (with a file
+ * tree and a small game view on its wings), plus coffee with steam, a plant,
+ * a desk lamp, a PC tower with blinking lights and an office chair. Built
+ * about 15% larger than the other landmarks, as the main project.
+ */
+function desk(kit: Kit): THREE.Group {
   const g = new THREE.Group()
   const glow = kit.glowFor("roflow")
-  const wall = kit.mat(colours.sienna)
-  const trim = kit.mat(colours.amber)
   const dark = kit.mat(colours.charcoal)
-  g.add(box(kit, kit.mat(colours.stoneDark), [6.6, 0.3, 5], [0, 0.15, 0]))
-  g.add(box(kit, wall, [6, 3, 4.4], [0, 1.8, 0]))
-  g.add(box(kit, trim, [6.1, 0.22, 4.5], [0, 3.3, 0]))
-  g.add(gable(kit, kit.mat(colours.ivory), 7, 2, 5.2, [0, 3.4, 0]))
-  // Big workshop window and door on the front.
-  g.add(box(kit, glow, [2.6, 1.5, 0.1], [-1.3, 2, 2.22]))
-  g.add(box(kit, dark, [2.8, 0.14, 0.2], [-1.3, 2.8, 2.25]))
-  g.add(box(kit, dark, [0.08, 1.5, 0.14], [-1.3, 2, 2.26]))
-  g.add(box(kit, glow, [1.2, 2.1, 0.06], [1.7, 1.35, 2.19]))
-  const front = door(kit, kit.mat(colours.woodDark), 1.2, 2.1, [1.7, 0.3, 2.26])
-  g.add(front)
-  // Sign board over the door, and a side window.
-  g.add(box(kit, trim, [1.6, 0.5, 0.12], [1.7, 2.75, 2.25]))
-  g.add(box(kit, kit.mat(colours.charcoal), [1.2, 0.08, 0.04], [1.7, 2.75, 2.32]))
-  g.add(box(kit, glow, [0.1, 1, 1.2], [-3.02, 2, -0.6]))
-  // Chimney.
-  g.add(box(kit, kit.mat(colours.stoneDark), [0.7, 1.8, 0.7], [2, 4.4, -1]))
-  // Workbench outside.
-  g.add(box(kit, kit.mat(colours.wood), [1.8, 0.12, 0.8], [-3.9, 1, 1.2]))
-  g.add(box(kit, kit.mat(colours.woodDark), [0.12, 0.9, 0.7], [-4.7, 0.5, 1.2]))
-  g.add(box(kit, kit.mat(colours.woodDark), [0.12, 0.9, 0.7], [-3.1, 0.5, 1.2]))
-  g.add(box(kit, kit.mat(colours.slate), [0.5, 0.36, 0.06], [-4.2, 1.26, 1.05], [-0.25, 0.2, 0]))
-  g.add(box(kit, glow, [0.42, 0.28, 0.02], [-4.2, 1.26, 1.09], [-0.25, 0.2, 0]))
-  // Crates stacked against the side wall.
-  g.add(crate(kit, 0.8, [3.6, 0.3, 1.2], 0.2), crate(kit, 0.7, [3.7, 0.3, 0.2], -0.3), crate(kit, 0.6, [3.6, 1.1, 0.95], 0.6))
-  // A floating, spinning block above the roof: a nod to building games.
-  const block = box(kit, trim, [0.9, 0.9, 0.9], [0, 6.4, 0], [0.6, 0, 0.6])
-  const pivot = new THREE.Group()
-  pivot.position.set(0, 0, 0)
-  pivot.add(block)
-  pivot.userData.spin = 0.8
-  g.add(pivot)
+  const metal = kit.mat(colours.slate)
+  const oak = kit.mat(colours.wood)
+  const ivory = kit.mat(colours.ivory)
+  const screenBg = kit.mat("#1f2626")
+  g.add(box(kit, kit.mat(colours.stoneDark), [7, 0.3, 5.2], [0, 0.15, -0.1]))
+  g.add(box(kit, kit.mat(colours.teal), [4.4, 0.04, 2.0], [-0.4, 0.32, 1.25]))
+
+  // Desk.
+  const deskY = 1.6
+  g.add(box(kit, oak, [5.2, 0.16, 1.9], [0, deskY - 0.08, -0.75]))
+  for (const x of [-2.4, 2.4]) g.add(box(kit, metal, [0.12, deskY - 0.46, 1.6], [x, 0.3 + (deskY - 0.46) / 2, -0.75]))
+  g.add(box(kit, metal, [4.7, 0.1, 0.1], [0, 0.65, -1.45]))
+  g.add(box(kit, dark, [1.0, 0.95, 1.5], [1.7, deskY - 0.16 - 0.48, -0.8]))
+  for (const y of [deskY - 0.45, deskY - 0.85]) g.add(box(kit, ivory, [0.4, 0.05, 0.04], [1.7, y, -0.04]))
+  const strip = box(kit, glow, [5.0, 0.04, 0.04], [0, deskY - 0.19, 0.17])
+  strip.castShadow = false
+  g.add(strip)
+
+  // Ultrawide monitor: a centre panel and two angled wings.
+  const my = deskY + 1.3
+  g.add(box(kit, metal, [1.1, 0.05, 0.6], [0, deskY + 0.03, -1.3]))
+  g.add(box(kit, metal, [0.3, 1.1, 0.14], [0, deskY + 0.55, -1.42]))
+  g.add(box(kit, dark, [2.6, 1.6, 0.1], [0, my, -1.2]))
+  g.add(box(kit, screenBg, [2.5, 1.5, 0.02], [0, my, -1.14]))
+  const back = box(kit, glow, [3.8, 0.05, 0.05], [0, my + 0.84, -1.3])
+  back.castShadow = false
+  g.add(back)
+  for (const side of [-1, 1]) {
+    const wing = new THREE.Group()
+    wing.position.set(side * (1.3 + 0.55 * Math.cos(0.35)), my, -1.2 + 0.55 * Math.sin(0.35))
+    wing.rotation.y = -side * 0.35
+    wing.add(box(kit, dark, [1.1, 1.6, 0.1], [0, 0, 0]))
+    wing.add(box(kit, screenBg, [1.0, 1.5, 0.02], [0, 0, 0.06]))
+    if (side < 0) {
+      // File tree.
+      ;[[0, 0.6], [0.1, 0.5], [0.1, 0.4], [0.2, 0.45], [0, 0.55], [0.1, 0.35], [0.1, 0.5]].forEach(([indent, len], n) =>
+        wing.add(box(kit, n === 3 ? kit.mat(colours.amber) : ivory, [len, 0.06, 0.01], [-0.38 + indent + len / 2, 0.58 - n * 0.17, 0.075]))
+      )
+    } else {
+      // A tiny game viewport: sky, baseplate and a few blocks.
+      wing.add(box(kit, kit.mat("#5f7f96"), [0.9, 0.7, 0.01], [0, 0.3, 0.075]))
+      wing.add(box(kit, kit.mat("#5c9e4f"), [0.9, 0.5, 0.01], [0, -0.3, 0.075]))
+      wing.add(box(kit, kit.mat(colours.sienna), [0.18, 0.18, 0.01], [-0.15, -0.0, 0.08]))
+      wing.add(box(kit, kit.mat(colours.amber), [0.18, 0.18, 0.01], [0.05, -0.0, 0.08]))
+      wing.add(box(kit, ivory, [0.18, 0.18, 0.01], [-0.05, 0.18, 0.08]))
+      wing.add(box(kit, glow, [0.9, 0.08, 0.01], [0, -0.66, 0.08]))
+    }
+    g.add(wing)
+  }
+  const code = codeLines(kit, g, {
+    left: -1.15,
+    top: my + 0.6,
+    z: -1.12,
+    step: 0.17,
+    lines: [[0, 1.2], [0.15, 1.7], [0.3, 1.0], [0.3, 1.9], [0.15, 0.4], [0, 0.7], [0, 1.5], [0.15, 1.3]],
+    mats: [glow, kit.mat(colours.amber), glow, ivory],
+  })
+
+  // Keyboard, mouse and pad.
+  g.add(box(kit, dark, [1.7, 0.07, 0.55], [-0.1, deskY + 0.035, -0.3]))
+  for (let r = 0; r < 3; r++)
+    for (let c = 0; c < 12; c++) g.add(box(kit, c === 11 && r === 0 ? glow : ivory, [0.1, 0.03, 0.1], [-0.82 + c * 0.13, deskY + 0.08, -0.45 + r * 0.14]))
+  g.add(box(kit, kit.mat(colours.teal), [0.6, 0.02, 0.5], [1.05, deskY + 0.01, -0.3]))
+  g.add(box(kit, dark, [0.18, 0.07, 0.28], [1.05, deskY + 0.05, -0.3]))
+
+  // Coffee mug with steam.
+  const mug: Vec3 = [1.75, deskY, -0.75]
+  g.add(cyl(kit, ivory, 8, 0.17, 0.34, [mug[0], mug[1] + 0.17, mug[2]]))
+  g.add(box(kit, ivory, [0.07, 0.18, 0.12], [mug[0] + 0.2, mug[1] + 0.18, mug[2]]))
+  g.add(cyl(kit, kit.mat(colours.woodDark), 8, 0.14, 0.02, [mug[0], mug[1] + 0.335, mug[2]]))
+  const steam = [0, 1, 2].map(() => {
+    const puff = dyn(box(kit, ivory, [1, 1, 1], [0, 0, 0]))
+    puff.castShadow = false
+    g.add(puff)
+    return puff
+  })
+
+  // Plant and desk lamp on the left, sticky notes.
+  g.add(cyl(kit, kit.mat(colours.sienna), 6, 0.22, 0.4, [-2.15, deskY + 0.2, -1.3]))
+  g.add(cone(kit, kit.mat(colours.leaf), 5, 0.36, 0.75, [-2.15, deskY + 0.38, -1.3]))
+  g.add(cone(kit, kit.mat(colours.leafLight), 5, 0.24, 0.6, [-2.02, deskY + 0.55, -1.2], [0.25, 0.4, -0.3]))
+  g.add(cone(kit, kit.mat(colours.leafLight), 5, 0.22, 0.55, [-2.3, deskY + 0.5, -1.35], [-0.2, 0, 0.35]))
+  g.add(cyl(kit, dark, 8, 0.18, 0.06, [-2.0, deskY + 0.03, -0.55]))
+  g.add(box(kit, dark, [0.05, 0.95, 0.05], [-2.0, deskY + 0.47, -0.62], [-0.15, 0, 0]))
+  g.add(box(kit, dark, [0.05, 0.05, 0.6], [-2.0, deskY + 0.93, -0.45]))
+  g.add(box(kit, dark, [0.32, 0.12, 0.22], [-2.0, deskY + 0.88, -0.15]))
+  const bulb = box(kit, glow, [0.26, 0.03, 0.16], [-2.0, deskY + 0.81, -0.15])
+  bulb.castShadow = false
+  g.add(bulb)
+  const note = kit.mat("#f2d36b")
+  g.add(box(kit, note, [0.22, 0.01, 0.22], [0.95, deskY + 0.005, -0.75], [0, 0.3, 0]))
+  g.add(box(kit, kit.mat("#e89aa0"), [0.22, 0.01, 0.22], [1.15, deskY + 0.012, -0.62], [0, -0.2, 0]))
+
+  // PC tower with blinking LEDs.
+  const tx = 2.95
+  g.add(box(kit, dark, [0.75, 1.5, 1.4], [tx, 1.05, -0.7]))
+  g.add(box(kit, kit.mat("#2b3138"), [0.02, 1.2, 1.1], [tx - Math.sign(tx) * 0.385, 1.05, -0.7]))
+  const edge = box(kit, glow, [0.04, 1.3, 0.02], [tx + Math.sign(tx) * 0.3, 1.05, 0.01])
+  edge.castShadow = false
+  g.add(edge)
+  g.add(box(kit, note, [0.2, 0.2, 0.01], [tx - 0.15, 1.5, 0.01], [0, 0, 0.12]))
+  const leds = [0, 1, 2].map((n) => {
+    const led = dyn(box(kit, glow, [0.08, 0.08, 0.02], [tx - 0.2 + n * 0.14, 0.55, 0.01]))
+    led.castShadow = false
+    g.add(led)
+    return led
+  })
+
+  // Office chair, pushed back and turned.
+  const chair = new THREE.Group()
+  chair.position.set(-1.1, 0.3, 0.85)
+  chair.rotation.y = 0.55
+  chair.add(cyl(kit, dark, 5, 0.55, 0.08, [0, 0.1, 0]))
+  chair.add(cyl(kit, metal, 6, 0.07, 0.62, [0, 0.45, 0]))
+  chair.add(box(kit, kit.mat(colours.sienna), [1.0, 0.2, 0.95], [0, 0.82, 0]))
+  chair.add(box(kit, kit.mat(colours.sienna), [0.95, 1.1, 0.16], [0, 1.5, 0.5], [-0.12, 0, 0]))
+  for (const x of [-0.52, 0.52]) {
+    chair.add(box(kit, dark, [0.08, 0.32, 0.08], [x, 1.0, 0.05]))
+    chair.add(box(kit, dark, [0.1, 0.06, 0.6], [x, 1.18, 0.0]))
+  }
+  g.add(chair)
+
+  let typed = 0
+  let hold = 0
+  let arrive = 0
+  g.userData.tick = (dt: number, time: number) => {
+    const speed = 1 + 2 * arrive
+    if (typed < code.total) typed = Math.min(code.total, typed + dt * 1.6 * speed)
+    else if ((hold += dt) > 2.5) {
+      typed = 0
+      hold = 0
+    }
+    code.show(typed, time)
+    steam.forEach((puff, n) => {
+      const u = (time * 0.45 + n / 3) % 1
+      puff.position.set(mug[0] + Math.sin(time * 2 + n * 2) * 0.06, mug[1] + 0.4 + u * 0.8, mug[2])
+      puff.scale.setScalar(0.1 * (1 - u) * (1 + 0.5 * arrive) + 0.001)
+    })
+    leds.forEach((led, n) => {
+      led.visible = Math.sin(time * (3 + n * 1.7) * speed + n) > -0.2
+    })
+  }
   g.userData.arrive = (t: number) => {
-    front.rotation.y = -1.9 * t
-    pivot.userData.spin = 0.8 + 2.4 * t
+    arrive = t
     kit.boostGlow("roflow", t)
   }
+  g.scale.setScalar(1.15)
   return g
 }
 
@@ -416,7 +585,7 @@ function mailbox(kit: Kit): THREE.Group {
 }
 
 const builders: Record<ModelKind, (kit: Kit) => THREE.Group> = {
-  studio,
+  desk,
   camera,
   office,
   campus,

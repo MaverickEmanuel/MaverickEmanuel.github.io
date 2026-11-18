@@ -15,7 +15,7 @@
  */
 
 export type ModelKind =
-  | "studio"
+  | "desk"
   | "camera"
   | "office"
   | "campus"
@@ -44,6 +44,13 @@ export interface Landmark {
   collider: number
   /** Height of the floating label above the ground. */
   labelHeight: number
+  /**
+   * Walking blockers as [x, z, radius] in the model's own frame (front is +z).
+   * Without them the whole `collider` circle blocks.
+   */
+  blockers?: [number, number, number][]
+  /** Distance from the centre to the front of the model, for standPoint. Defaults to `collider`. */
+  stand?: number
 }
 
 /** Rotation that makes a model at (x, z) face the island centre. */
@@ -56,13 +63,24 @@ export const landmarks: Landmark[] = [
     id: "roflow",
     label: "Roflow",
     section: "Selected work",
-    model: "studio",
+    model: "desk",
     accent: "#c4622d",
     icon: "code",
     position: [-11, -8],
     facing: faceCentre(-11, -8),
-    collider: 3.6,
-    labelHeight: 7.2,
+    collider: 4.1,
+    // Only the desk, PC tower and chair block walking, so you can walk up to the desk.
+    blockers: [
+      [-2.53, -0.86, 1.1],
+      [-1.27, -0.86, 1.1],
+      [0, -0.86, 1.1],
+      [1.27, -0.86, 1.1],
+      [2.53, -0.86, 1.1],
+      [3.39, -0.8, 0.85],
+      [-1.27, 1.0, 0.7],
+    ],
+    stand: 1.0,
+    labelHeight: 5.6,
   },
   {
     id: "demopilot",
@@ -126,9 +144,16 @@ export const landmarks: Landmark[] = [
   },
 ]
 
+/** A point in a landmark's own frame (front is +z), in world x/z. */
+export function toWorld(landmark: Landmark, x: number, z: number): [number, number] {
+  const c = Math.cos(landmark.facing)
+  const s = Math.sin(landmark.facing)
+  return [landmark.position[0] + x * c + z * s, landmark.position[1] - x * s + z * c]
+}
+
 /** Where the player stands when using a station: just in front of it. */
 export function standPoint(landmark: Landmark, gap = 1.8): [number, number] {
-  const d = landmark.collider + gap
+  const d = (landmark.stand ?? landmark.collider) + gap
   return [
     landmark.position[0] + Math.sin(landmark.facing) * d,
     landmark.position[1] + Math.cos(landmark.facing) * d,
