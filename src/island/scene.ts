@@ -16,6 +16,7 @@ import {
   SAND_Y,
   dockPoint,
   groundHeight,
+  lampPosts,
   waterHeight,
   paths,
   random,
@@ -167,12 +168,7 @@ export function createScene(canvas: HTMLCanvasElement, opts: { lowPower: boolean
 
   // Lamp posts beside each path (merged into one set of meshes).
   const lamps = new THREE.Group()
-  for (const p of paths) {
-    const [x1, z1] = p.to
-    const len = Math.hypot(x1, z1)
-    const t = 0.55
-    const x = x1 * t + (z1 / len) * 1.4
-    const z = z1 * t - (x1 / len) * 1.4
+  for (const { x, z } of lampPosts) {
     const lamp = lampPost(kit)
     lamp.position.set(x, groundHeight(x, z), z)
     lamps.add(lamp)

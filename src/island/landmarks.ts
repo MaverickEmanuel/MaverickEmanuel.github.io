@@ -51,7 +51,30 @@ export interface Landmark {
   blockers?: [number, number, number][]
   /** Distance from the centre to the front of the model, for standPoint. Defaults to `collider`. */
   stand?: number
+  /** Uniform scale the model is built at (default 1). */
+  scale?: number
+  /**
+   * Raised areas the player steps up onto without jumping (a platform, a log
+   * bench), as rectangles in the model's own frame: centre (x, z), half sizes
+   * along the rectangle's own axes, turned by `yaw` (as a three.js rotation.y),
+   * with the top `height` above the base.
+   */
+  steps?: Step[]
 }
+
+export interface Step {
+  x: number
+  z: number
+  halfX: number
+  halfZ: number
+  yaw?: number
+  height: number
+  surface?: "stone" | "wood"
+}
+
+/** Scale of the Roflow desk setup. Its blockers and steps below are in unscaled model units. */
+const DESK_SCALE = 1
+const ds = (v: number) => Math.round(v * DESK_SCALE * 100) / 100
 
 /** Rotation that makes a model at (x, z) face the island centre. */
 export function faceCentre(x: number, z: number): number {
@@ -68,19 +91,24 @@ export const landmarks: Landmark[] = [
     icon: "code",
     position: [-11, -8],
     facing: faceCentre(-11, -8),
-    collider: 4.1,
+    scale: DESK_SCALE,
+    collider: ds(3.6),
     // Only the desk, PC tower and chair block walking, so you can walk up to the desk.
-    blockers: [
-      [-2.53, -0.86, 1.1],
-      [-1.27, -0.86, 1.1],
-      [0, -0.86, 1.1],
-      [1.27, -0.86, 1.1],
-      [2.53, -0.86, 1.1],
-      [3.39, -0.8, 0.85],
-      [-1.27, 1.0, 0.7],
-    ],
-    stand: 1.0,
-    labelHeight: 5.6,
+    blockers: (
+      [
+        [-2.2, -0.75, 0.96],
+        [-1.1, -0.75, 0.96],
+        [0, -0.75, 0.96],
+        [1.1, -0.75, 0.96],
+        [2.2, -0.75, 0.96],
+        [2.95, -0.7, 0.74],
+        [-1.1, 0.87, 0.61],
+      ] as [number, number, number][]
+    ).map(([x, z, r]) => [ds(x), ds(z), ds(r)]),
+    stand: ds(0.87),
+    // The stone platform the setup sits on (matches desk() in models.ts).
+    steps: [{ x: 0, z: ds(-0.1), halfX: ds(3.5), halfZ: ds(2.6), height: ds(0.3) }],
+    labelHeight: ds(4.9),
   },
   {
     id: "demopilot",
@@ -92,6 +120,17 @@ export const landmarks: Landmark[] = [
     position: [-15.5, 5],
     facing: faceCentre(-15.5, 5),
     collider: 2.4,
+    // Matches camera() in models.ts: the camera on its tripod, the playback
+    // screen (three circles along its width), the clapperboard and the studio light.
+    blockers: [
+      [0, 0.15, 1.05],
+      [-2.95, -0.4, 0.5],
+      [-2.1, -0.4, 0.5],
+      [-1.25, -0.4, 0.5],
+      [-1.5, 0.3, 0.35],
+      [2, -0.45, 0.42],
+    ],
+    stand: 1.5,
     labelHeight: 5.6,
   },
   {
@@ -128,6 +167,27 @@ export const landmarks: Landmark[] = [
     position: [14, 6],
     facing: faceCentre(14, 6),
     collider: 2.6,
+    // Matches campfire() in models.ts: the fire ring, the tent and the lantern
+    // stump block; the log benches and firewood are low enough to step onto.
+    blockers: [
+      [0, 0, 1.05],
+      [0.6, -2.35, 1.15],
+      [0.6, -3.65, 1.15],
+      [2.4, -1.2, 0.3],
+    ],
+    steps: [
+      ...[0.75, 1.25].map((t) => ({
+        x: Math.sin(Math.PI * t) * 2.3,
+        z: Math.cos(Math.PI * t) * 2.3,
+        halfX: 1,
+        halfZ: 0.26,
+        yaw: Math.PI * t + Math.PI / 2,
+        height: 0.52,
+        surface: "wood" as const,
+      })),
+      { x: -2.36, z: -1.6, halfX: 0.75, halfZ: 0.2, yaw: 0.3, height: 0.43, surface: "wood" as const },
+    ],
+    stand: 1.3,
     labelHeight: 3.8,
   },
   {

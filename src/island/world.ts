@@ -94,6 +94,47 @@ export function groundHeight(x: number, z: number): number {
   return BASE_Y + Math.max(0, bumps) * flat
 }
 
+/** The highest landmark step (raised area) under (x, z), as a world height and surface, or null. */
+function stepAt(x: number, z: number): { y: number; surface: "stone" | "wood" } | null {
+  let best: { y: number; surface: "stone" | "wood" } | null = null
+  // Counts once the player is a little way onto the edge.
+  const m = PLAYER_RADIUS * 0.3
+  for (const lm of landmarks) {
+    if (!lm.steps) continue
+    const c = Math.cos(lm.facing)
+    const s = Math.sin(lm.facing)
+    const dx = x - lm.position[0]
+    const dz = z - lm.position[1]
+    // Inverse of toWorld: back into the model's frame.
+    const mx = dx * c - dz * s
+    const mz = dx * s + dz * c
+    for (const st of lm.steps) {
+      // Then into the step's own frame (inverse of a rotation.y by yaw).
+      const yc = Math.cos(st.yaw ?? 0)
+      const ys = Math.sin(st.yaw ?? 0)
+      const ox = mx - st.x
+      const oz = mz - st.z
+      const lx = ox * yc - oz * ys
+      const lz = ox * ys + oz * yc
+      if (Math.abs(lx) > st.halfX + m || Math.abs(lz) > st.halfZ + m) continue
+      const y = BASE_Y + st.height
+      if (!best || y > best.y) best = { y, surface: st.surface ?? "stone" }
+    }
+  }
+  return best
+}
+
+/**
+ * Height the player's feet rest at: the ground, or the top of a landmark's
+ * step (a platform, a log) when standing on it. The edge is a hard step; the player's height
+ * eases toward this, so it reads as stepping up rather than jumping.
+ */
+export function walkHeight(x: number, z: number): number {
+  const g = groundHeight(x, z)
+  const step = stepAt(x, z)
+  return step ? Math.max(g, step.y) : g
+}
+
 /**
  * Water surface height at (x, z) at `time` seconds: a few crossing sines plus
  * a gentle swell that rolls in toward the island. Calmer near the shore, so
@@ -131,6 +172,14 @@ export function random(seed: number): () => number {
 /** Straight paths from the spawn plaza to each landmark's stand point. */
 export const paths: Array<{ from: [number, number]; to: [number, number] }> =
   landmarks.map((lm) => ({ from: [0, 0], to: standPoint(lm, 0.6) }))
+
+/** Lamp posts: one beside each path, a little past halfway along it. */
+export const lampPosts: { x: number; z: number }[] = paths.map((p) => {
+  const [x1, z1] = p.to
+  const len = Math.hypot(x1, z1)
+  const t = 0.55
+  return { x: x1 * t + (z1 / len) * 1.4, z: z1 * t - (x1 / len) * 1.4 }
+})
 
 function distanceToSegment(
   px: number,
@@ -210,6 +259,8 @@ export type Surface = "grass" | "stone" | "sand" | "wood"
 export function surfaceAt(x: number, z: number): Surface {
   const r = Math.hypot(x, z)
   if (r > GRASS_RADIUS) return onDock(x, z) && dockLocal(x, z).along > DOCK.start + DOCK.ramp * 0.5 ? "wood" : r > GRASS_RADIUS + 0.4 ? "sand" : "grass"
+  const step = stepAt(x, z)
+  if (step) return step.surface
   if (r < 3.4) return "stone"
   for (const p of paths) {
     if (r > 3.6 && distanceToSegment(x, z, p.from, p.to) < 0.6) return "stone"
@@ -228,6 +279,8 @@ export const colliders: Circle[] = [
       : [{ x: lm.position[0], z: lm.position[1], r: lm.collider }]
   ),
   ...trees.map((t) => ({ x: t.x, z: t.z, r: 0.55 * t.scale })),
+  // Just the post (radius 0.08 in lampPost), with a little give.
+  ...lampPosts.map((l) => ({ x: l.x, z: l.z, r: 0.15 })),
   ...rocks.map((r) => ({
     x: r.x,
     z: r.z,

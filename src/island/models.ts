@@ -13,7 +13,7 @@
  */
 import * as THREE from "three"
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js"
-import type { ModelKind } from "./landmarks"
+import { landmarks, type ModelKind } from "./landmarks"
 import { colours } from "./palette"
 
 /** Shared, cached materials and geometries, so the scene stays cheap and easy to dispose. */
@@ -237,8 +237,8 @@ function codeLines(
 /**
  * Roflow: a modern desk setup. An ultrawide monitor types code (with a file
  * tree and a small game view on its wings), plus coffee with steam, a plant,
- * a desk lamp, a PC tower with blinking lights and an office chair. Built
- * about 15% larger than the other landmarks, as the main project.
+ * a desk lamp, a PC tower with blinking lights and an office chair. Built at
+ * the Roflow landmark's `scale`; its platform is the landmark's first walkable step.
  */
 function desk(kit: Kit): THREE.Group {
   const g = new THREE.Group()
@@ -390,7 +390,7 @@ function desk(kit: Kit): THREE.Group {
     arrive = t
     kit.boostGlow("roflow", t)
   }
-  g.scale.setScalar(1.15)
+  g.scale.setScalar(landmarks.find((lm) => lm.id === "roflow")?.scale ?? 1)
   return g
 }
 
@@ -643,7 +643,8 @@ export function dock(kit: Kit, length: number, halfWidth: number, deckY: number,
     g.add(box(kit, kit.mat(colours.woodDark), [0.16, 0.16, length - ramp], [x, deckY - 0.2, ramp + (length - ramp) / 2]))
   }
   const postZ: number[] = []
-  for (let z = ramp + 0.6; z < length; z += 2.2) postZ.push(z)
+  // Every 2.2 along, stopping short of the taller end posts.
+  for (let z = ramp + 0.6; z < length - 1; z += 2.2) postZ.push(z)
   postZ.push(length - 0.15)
   const postGeo = kit.geo("cyl6-1", () => new THREE.CylinderGeometry(1, 1, 1, 6))
   const posts = new THREE.InstancedMesh(postGeo, kit.mat(colours.woodDark), postZ.length * 2)
@@ -656,10 +657,7 @@ export function dock(kit: Kit, length: number, halfWidth: number, deckY: number,
   })
   posts.castShadow = true
   g.add(posts)
-  // Rope rail along the last stretch, and a lantern at the end.
-  for (const x of [-halfWidth + 0.1, halfWidth - 0.1]) {
-    g.add(box(kit, kit.mat(colours.amber), [0.04, 0.04, 4.4], [x, deckY + 0.7, length - 2.4]))
-  }
+  // A lantern at the end.
   g.add(box(kit, kit.mat(colours.woodDark), [0.14, 1.6, 0.14], [halfWidth - 0.1, deckY + 0.8, length - 0.15]))
   g.add(box(kit, kit.mat(colours.charcoal), [0.42, 0.06, 0.42], [halfWidth - 0.1, deckY + 1.62, length - 0.15]))
   g.add(box(kit, kit.glow, [0.32, 0.38, 0.32], [halfWidth - 0.1, deckY + 1.85, length - 0.15]))

@@ -11,7 +11,7 @@ import { landmarks, standPoint, type Landmark } from "./landmarks"
 import type { Theme } from "./palette"
 import { createScene } from "./scene"
 import { Hud } from "./ui"
-import { BASE_Y, groundHeight, resolvePosition, supportAt, surfaceAt } from "./world"
+import { BASE_Y, resolvePosition, supportAt, surfaceAt, walkHeight } from "./world"
 
 export interface IslandSession {
   dispose(): void
@@ -126,7 +126,7 @@ export function startIsland(root: HTMLElement, opts: StartOptions): IslandSessio
     target = new THREE.Vector2(p.x, p.z)
     targetLandmark = landmark
     stuckFor = 0
-    marker.position.set(p.x, groundHeight(p.x, p.z) + 0.06, p.z)
+    marker.position.set(p.x, walkHeight(p.x, p.z) + 0.06, p.z)
     marker.visible = true
     ;(marker.material as THREE.MeshBasicMaterial).opacity = 0.85
   }
@@ -134,7 +134,7 @@ export function startIsland(root: HTMLElement, opts: StartOptions): IslandSessio
   function teleportTo(lm: Landmark) {
     const [x, z] = standPoint(lm)
     const p = resolvePosition({ x, z })
-    pos.set(p.x, groundHeight(p.x, p.z), p.z)
+    pos.set(p.x, walkHeight(p.x, p.z), p.z)
     heading = lm.facing + Math.PI
     target = null
     marker.visible = false
@@ -253,7 +253,7 @@ export function startIsland(root: HTMLElement, opts: StartOptions): IslandSessio
       }
     } else stuckFor = 0
 
-    pos.y += (groundHeight(pos.x, pos.z) - pos.y) * Math.min(1, dt * 20)
+    pos.y += (walkHeight(pos.x, pos.z) - pos.y) * Math.min(1, dt * 20)
     // Jump: a simple ballistic arc on top of the ground height. The camera
     // follows pos (the ground), so it does not bob with the jump.
     // Rocks can be jumped onto: `floor` is the top of the one underfoot.
