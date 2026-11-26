@@ -252,7 +252,7 @@ export const site: SiteContent = {
       },
       {
         label: "Building",
-        text: "Shovel Snow Sim and Planet Sweeper on Roblox (both in progress), with a set of Claude Code skills and subagents I wrote to help make them.",
+        text: "A coding agent that runs offline on my 8 GB M1 MacBook Pro. Only a small model fits, so most of the work is keeping its context as lean as possible: deciding what goes in and what stays out.",
       },
       { label: "Playing", text: "World of Warcraft: Forever." },
     ],
